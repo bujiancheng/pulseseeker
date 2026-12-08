@@ -1,0 +1,66 @@
+name: Build PulseSeeker Android APK & Test Backend
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Hosted PulseSeeker Backend URL (e.g. https://pulseseeker-api.onrender.com)'
+        required: false
+        default: 'http://10.0.2.2:3001'
+
+jobs:
+  backend-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+  build-android-apk:
+    needs: backend-test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Prebuild native Android project
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.EXPO_PUBLIC_API_BASE_URL || 'http://10.0.2.2:3001' }}
+        run: npx expo prebuild --platform android --non-interactive
+      - name: Build standalone Release APK
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.EXPO_PUBLIC_API_BASE_URL || 'http://10.0.2.2:3001' }}
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+      - name: Upload PulseSeeker APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulseseeker-android-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk

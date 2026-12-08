@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables (NEVER commit real keys)
+.env
+.env.local
+.env.*.local
+**/.env
+
+# Build outputs
+dist/
+**/dist/
+mobile/.expo/
+mobile/android/
+mobile/ios/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# OS / IDE
+.DS_Store
+*.log
