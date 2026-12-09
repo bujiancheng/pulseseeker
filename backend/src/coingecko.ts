@@ -212,3 +212,49 @@ export async function getSolUsdPrice(): Promise<{ priceUsd: number; change24h: n
   if (prices[WSOL_MINT]) return prices[WSOL_MINT];
   return { priceUsd: 0, change24h: null };
 }
+
+export interface OhlcvCandle {
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export async function getSolanaPoolOhlcv(
+  poolAddress: string,
+  timeframe: 'minute' | 'hour' = 'hour',
+  limit = 24
+): Promise<OhlcvCandle[]> {
+  const safeLimit = Math.max(6, Math.min(48, Math.floor(limit)));
+  const cacheKey = `ohlcv:${poolAddress}:${timeframe}:${safeLimit}`;
+  const cached = readCache<OhlcvCandle[]>(cacheKey);
+  if (cached) return cached;
+
+  const res = await fetchOnchainEndpoint<{
+    data?: {
+      attributes?: {
+        ohlcv_list?: Array<[number, number, number, number, number, number]>;
+      };
+    };
+  }>(
+    `/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${timeframe}?aggregate=1&limit=${safeLimit}`
+  );
+
+  const list = res.data?.attributes?.ohlcv_list || [];
+  const candles: OhlcvCandle[] = list
+    .map(([ts, o, h, l, c, v]) => ({
+      timestamp: Number(ts),
+      open: Number(o),
+      high: Number(h),
+      low: Number(l),
+      close: Number(c),
+      volume: Number(v),
+    }))
+    .filter((c) => Number.isFinite(c.close) && c.close > 0)
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  writeCache(cacheKey, candles, 60_000);
+  return candles;
+}

@@ -7,13 +7,21 @@ import {
   Linking,
   Modal,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { fetchRadarPools, requestSentinelMemoTx } from '../api';
-import { signAndSendSentinelTx } from '../mwa';
+import {
+  fetchJupiterQuote,
+  fetchPoolOhlcv,
+  fetchRadarPools,
+  requestJupiterSwapTx,
+  requestSentinelMemoTx,
+} from '../api';
+import { type OhlcvPoint, SparklineChart } from '../components/SparklineChart';
+import { signAndSendSentinelTx, signAndSendVersionedSwapTx } from '../mwa';
 import { COLORS, formatPct, formatUsd, shortenAddress } from '../theme';
 import type { PoolCategory, RadarPool, SolanaCluster } from '../types';
 
@@ -42,6 +50,20 @@ export function RadarScreen({
   const [selected, setSelected] = useState<RadarPool | null>(null);
   const [signing, setSigning] = useState(false);
 
+  // Live 24h OHLCV chart & Jupiter quote state inside modal
+  const [candles, setCandles] = useState<OhlcvPoint[]>([]);
+  const [loadingChart, setLoadingChart] = useState(false);
+  const [swapSol, setSwapSol] = useState<number>(0.05);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quote, setQuote] = useState<{
+    outAmountRaw: string;
+    priceImpactPct: number;
+    routeLabels: string[];
+    rawQuote: Record<string, unknown>;
+  } | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [swapping, setSwapping] = useState(false);
+
   const loadPools = useCallback(
     async (isRefresh = false) => {
       try {
@@ -69,6 +91,91 @@ export function RadarScreen({
   useEffect(() => {
     loadPools(false);
   }, [loadPools]);
+
+  useEffect(() => {
+    if (!selected) {
+      setCandles([]);
+      setQuote(null);
+      setQuoteError(null);
+      return;
+    }
+
+    let active = true;
+    setLoadingChart(true);
+    fetchPoolOhlcv(apiBaseUrl, selected.poolAddress)
+      .then((res) => {
+        if (active) setCandles(res.candles || []);
+      })
+      .catch(() => {
+        if (active) setCandles([]);
+      })
+      .finally(() => {
+        if (active) setLoadingChart(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [apiBaseUrl, selected]);
+
+  useEffect(() => {
+    if (!selected || !selected.baseTokenAddress) return;
+    let active = true;
+    setQuoteLoading(true);
+    setQuoteError(null);
+    fetchJupiterQuote(apiBaseUrl, selected.baseTokenAddress, swapSol)
+      .then((res) => {
+        if (active) setQuote(res);
+      })
+      .catch((err) => {
+        if (active) {
+          setQuote(null);
+          setQuoteError((err as Error).message);
+        }
+      })
+      .finally(() => {
+        if (active) setQuoteLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [apiBaseUrl, selected, swapSol]);
+
+  const handleJupiterSwap = async (pool: RadarPool) => {
+    if (!walletAddress) {
+      setSelected(null);
+      onRequestConnect();
+      return;
+    }
+    if (!quote?.rawQuote) {
+      Alert.alert('Quote Unavailable', 'Waiting for Jupiter route quote.');
+      return;
+    }
+    try {
+      setSwapping(true);
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      const txRes = await requestJupiterSwapTx(apiBaseUrl, quote.rawQuote, walletAddress);
+      const sent = await signAndSendVersionedSwapTx({
+        swapTransactionBase64: txRes.swapTransactionBase64,
+        cluster: 'mainnet-beta',
+        authToken,
+      });
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert(
+        'Jupiter Swap Sent via Seed Vault',
+        `Swapped ${swapSol} SOL -> ${pool.baseSymbol}\nTx: ${shortenAddress(sent.signature, 8)}`,
+        [
+          { text: 'View Explorer', onPress: () => Linking.openURL(sent.explorerUrl) },
+          { text: 'Done' },
+        ]
+      );
+    } catch (err) {
+      Alert.alert('Swap Cancelled or Failed', (err as Error).message);
+    } finally {
+      setSwapping(false);
+    }
+  };
 
   const handlePinWatchOnChain = async (pool: RadarPool) => {
     if (!walletAddress) {
@@ -265,56 +372,139 @@ export function RadarScreen({
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.modalStats}>
-                <View style={styles.statBox}>
-                  <Text style={styles.metricLabel}>Sentinel Score</Text>
-                  <Text
-                    style={[styles.modalStatVal, { color: renderRiskColor(selected.riskLevel) }]}
-                  >
-                    {selected.sentinelScore} / 100 ({selected.riskLevel})
-                  </Text>
-                </View>
-                <View style={styles.statBox}>
-                  <Text style={styles.metricLabel}>1h Order Flow</Text>
-                  <Text style={styles.modalStatVal}>
-                    {selected.buys1h} Buys / {selected.sells1h} Sells
-                  </Text>
-                </View>
-                <View style={styles.statBox}>
-                  <Text style={styles.metricLabel}>FDV / Liquidity</Text>
-                  <Text style={styles.modalStatVal}>
-                    {formatUsd(selected.fdvUsd)} / {formatUsd(selected.liquidityUsd)}
-                  </Text>
-                </View>
-                <View style={styles.statBox}>
-                  <Text style={styles.metricLabel}>24h Change</Text>
-                  <Text
-                    style={[
-                      styles.modalStatVal,
-                      {
-                        color:
-                          selected.priceChange24h >= 0 ? COLORS.solanaGreen : COLORS.danger,
-                      },
-                    ]}
-                  >
-                    {formatPct(selected.priceChange24h)}
-                  </Text>
-                </View>
-              </View>
+              <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 520 }}>
+                {loadingChart ? (
+                  <View style={styles.chartLoading}>
+                    <ActivityIndicator size="small" color={COLORS.solanaGreen} />
+                    <Text style={styles.muted}>Loading 24h CoinGecko OHLCV…</Text>
+                  </View>
+                ) : (
+                  <SparklineChart candles={candles} />
+                )}
 
-              <TouchableOpacity
-                style={styles.primaryBtn}
-                disabled={signing}
-                onPress={() => handlePinWatchOnChain(selected)}
-              >
-                <Text style={styles.primaryBtnText}>
-                  {signing
-                    ? 'Awaiting Seed Vault Signature…'
-                    : walletAddress
-                      ? `Pin Sentinel Watch On-Chain (${cluster})`
-                      : 'Connect Seeker Wallet to Pin On-Chain'}
-                </Text>
-              </TouchableOpacity>
+                <View style={styles.modalStats}>
+                  <View style={styles.statBox}>
+                    <Text style={styles.metricLabel}>Sentinel Score</Text>
+                    <Text
+                      style={[
+                        styles.modalStatVal,
+                        { color: renderRiskColor(selected.riskLevel) },
+                      ]}
+                    >
+                      {selected.sentinelScore} / 100 ({selected.riskLevel})
+                    </Text>
+                  </View>
+                  <View style={styles.statBox}>
+                    <Text style={styles.metricLabel}>1h Order Flow</Text>
+                    <Text style={styles.modalStatVal}>
+                      {selected.buys1h} Buys / {selected.sells1h} Sells
+                    </Text>
+                  </View>
+                  <View style={styles.statBox}>
+                    <Text style={styles.metricLabel}>FDV / Liquidity</Text>
+                    <Text style={styles.modalStatVal}>
+                      {formatUsd(selected.fdvUsd)} / {formatUsd(selected.liquidityUsd)}
+                    </Text>
+                  </View>
+                  <View style={styles.statBox}>
+                    <Text style={styles.metricLabel}>24h Change</Text>
+                    <Text
+                      style={[
+                        styles.modalStatVal,
+                        {
+                          color:
+                            selected.priceChange24h >= 0
+                              ? COLORS.solanaGreen
+                              : COLORS.danger,
+                        },
+                      ]}
+                    >
+                      {formatPct(selected.priceChange24h)}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.jupBox}>
+                  <View style={styles.jupHeader}>
+                    <Text style={styles.jupTitle}>Jupiter Instant Swap Quote</Text>
+                    <View style={styles.solPillRow}>
+                      {[0.05, 0.1, 0.25].map((amt) => (
+                        <TouchableOpacity
+                          key={amt}
+                          style={[styles.solPill, swapSol === amt && styles.solPillActive]}
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            setSwapSol(amt);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.solPillText,
+                              swapSol === amt && styles.solPillTextActive,
+                            ]}
+                          >
+                            {amt} SOL
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+
+                  {quoteLoading ? (
+                    <Text style={styles.muted}>Fetching live Jupiter route…</Text>
+                  ) : quote ? (
+                    <View style={{ gap: 4 }}>
+                      <Text style={styles.jupMeta}>
+                        Route: {quote.routeLabels.slice(0, 3).join(' → ')}
+                      </Text>
+                      <Text style={styles.jupMeta}>
+                        Price Impact:{' '}
+                        <Text
+                          style={{
+                            color:
+                              quote.priceImpactPct > 3
+                                ? COLORS.danger
+                                : COLORS.solanaGreen,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {quote.priceImpactPct.toFixed(2)}%
+                        </Text>
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text style={styles.muted}>
+                      {quoteError ? 'No active Jupiter route for this micro-pool.' : '—'}
+                    </Text>
+                  )}
+
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, { marginTop: 10 }]}
+                    disabled={swapping || !quote}
+                    onPress={() => handleJupiterSwap(selected)}
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      {swapping
+                        ? 'Awaiting Seed Vault Signature…'
+                        : walletAddress
+                          ? `Swap ${swapSol} SOL → ${selected.baseSymbol} (Jupiter)`
+                          : 'Connect Seeker Wallet to Swap'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.secondaryActionBtn}
+                  disabled={signing}
+                  onPress={() => handlePinWatchOnChain(selected)}
+                >
+                  <Text style={styles.secondaryActionText}>
+                    {signing
+                      ? 'Awaiting Seed Vault Signature…'
+                      : `Pin Sentinel Watch On-Chain (${cluster})`}
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
             </View>
           )}
         </View>
@@ -412,14 +602,14 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
+    backgroundColor: 'rgba(0,0,0,0.75)',
     justifyContent: 'flex-end',
   },
   modalCard: {
     backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 18,
     borderTopWidth: 1,
     borderColor: COLORS.border,
   },
@@ -427,11 +617,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   modalTitle: { color: COLORS.text, fontSize: 18, fontWeight: '800' },
   closeText: { color: COLORS.textMuted, fontSize: 20, paddingHorizontal: 6 },
-  modalStats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 18 },
+  chartLoading: {
+    height: 110,
+    backgroundColor: COLORS.surfaceAlt,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
+  },
+  modalStats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
   statBox: {
     width: '47%',
     backgroundColor: COLORS.surfaceAlt,
@@ -439,11 +638,52 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   modalStatVal: { color: COLORS.text, fontSize: 14, fontWeight: '700', marginTop: 2 },
+  jupBox: {
+    backgroundColor: COLORS.surfaceAlt,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(20, 241, 149, 0.3)',
+    marginBottom: 10,
+  },
+  jupHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  jupTitle: { color: COLORS.text, fontSize: 13, fontWeight: '800' },
+  solPillRow: { flexDirection: 'row', gap: 6 },
+  solPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 7,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  solPillActive: {
+    borderColor: COLORS.solanaGreen,
+    backgroundColor: 'rgba(20, 241, 149, 0.14)',
+  },
+  solPillText: { color: COLORS.textMuted, fontSize: 11, fontWeight: '700' },
+  solPillTextActive: { color: COLORS.solanaGreen },
+  jupMeta: { color: COLORS.text, fontSize: 12 },
   primaryBtn: {
     backgroundColor: COLORS.solanaGreen,
     borderRadius: 12,
-    paddingVertical: 14,
+    paddingVertical: 13,
     alignItems: 'center',
   },
-  primaryBtnText: { color: '#04120B', fontSize: 14, fontWeight: '800' },
+  primaryBtnText: { color: '#04120B', fontSize: 13, fontWeight: '800' },
+  secondaryActionBtn: {
+    backgroundColor: 'rgba(153, 69, 255, 0.18)',
+    borderWidth: 1,
+    borderColor: COLORS.solanaPurple,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  secondaryActionText: { color: COLORS.text, fontSize: 13, fontWeight: '700' },
 });

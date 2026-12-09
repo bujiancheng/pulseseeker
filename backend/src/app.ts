@@ -2,9 +2,11 @@ import cors from 'cors';
 import express from 'express';
 import {
   getCoinGeckoMode,
+  getSolanaPoolOhlcv,
   getSolanaRadarPools,
   getSolanaTokenDetail,
 } from './coingecko.js';
+import { buildJupiterSwapTx, getJupiterQuote } from './jupiter.js';
 import { extractAnomalies } from './scoring.js';
 import { buildSentinelMemoTransaction, getWalletPortfolio } from './solana.js';
 import type { PoolCategory, SolanaCluster } from './types.js';
@@ -141,6 +143,83 @@ export function createApp() {
     } catch (err) {
       res.status(400).json({
         error: 'Failed to build Solana Sentinel Memo transaction',
+        detail: (err as Error).message,
+      });
+    }
+  });
+
+  app.get('/api/pool/:poolAddress/ohlcv', async (req, res) => {
+    try {
+      const poolAddress = req.params.poolAddress.trim();
+      if (!poolAddress || poolAddress.length < 32) {
+        res.status(400).json({ error: 'Invalid Solana pool address' });
+        return;
+      }
+      const tf = String(req.query.timeframe || 'hour') === 'minute' ? 'minute' : 'hour';
+      const limit = Number(req.query.limit || 24);
+      const candles = await getSolanaPoolOhlcv(poolAddress, tf, limit);
+      res.json({
+        poolAddress,
+        timeframe: tf,
+        count: candles.length,
+        candles,
+        attribution: 'Powered by CoinGecko API',
+        fetchedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: 'Failed to fetch pool OHLCV from CoinGecko API',
+        detail: (err as Error).message,
+      });
+    }
+  });
+
+  app.get('/api/swap/quote', async (req, res) => {
+    try {
+      const WSOL = 'So11111111111111111111111111111111111111112';
+      const inputMint = String(req.query.inputMint || WSOL).trim();
+      const outputMint = String(req.query.outputMint || '').trim();
+      const amountSol = Number(req.query.amountSol || 0.05);
+      const slippageBps = Number(req.query.slippageBps || 100);
+      if (!outputMint || outputMint.length < 32) {
+        res.status(400).json({ error: 'outputMint is required' });
+        return;
+      }
+      const amountLamports = Math.max(100_000, Math.round(amountSol * 1_000_000_000));
+      const quote = await getJupiterQuote({
+        inputMint,
+        outputMint,
+        amountLamports,
+        slippageBps,
+      });
+      res.json({
+        ...quote,
+        amountSol,
+        fetchedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: 'Failed to fetch Jupiter swap quote',
+        detail: (err as Error).message,
+      });
+    }
+  });
+
+  app.post('/api/swap/build-tx', async (req, res) => {
+    try {
+      const { quoteResponse, userPublicKey } = req.body || {};
+      if (!quoteResponse || !userPublicKey || typeof userPublicKey !== 'string') {
+        res.status(400).json({ error: 'quoteResponse and userPublicKey are required' });
+        return;
+      }
+      const tx = await buildJupiterSwapTx({
+        quoteResponse,
+        userPublicKey: userPublicKey.trim(),
+      });
+      res.json(tx);
+    } catch (err) {
+      res.status(502).json({
+        error: 'Failed to build Jupiter swap transaction',
         detail: (err as Error).message,
       });
     }

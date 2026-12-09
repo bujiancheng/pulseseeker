@@ -91,3 +91,45 @@ export async function requestSentinelMemoTx(
 }> {
   return apiPost(baseUrl, '/api/alerts/build-memo-tx', payload);
 }
+
+export async function fetchPoolOhlcv(
+  baseUrl: string,
+  poolAddress: string
+): Promise<{
+  candles: Array<{
+    timestamp: number;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume: number;
+  }>;
+}> {
+  return apiGet(baseUrl, `/api/pool/${encodeURIComponent(poolAddress)}/ohlcv?timeframe=hour&limit=24`);
+}
+
+export async function fetchJupiterQuote(
+  baseUrl: string,
+  outputMint: string,
+  amountSol: number
+): Promise<{
+  inputMint: string;
+  outputMint: string;
+  outAmountRaw: string;
+  priceImpactPct: number;
+  routeLabels: string[];
+  rawQuote: Record<string, unknown>;
+}> {
+  return apiGet(
+    baseUrl,
+    `/api/swap/quote?outputMint=${encodeURIComponent(outputMint)}&amountSol=${amountSol}`
+  );
+}
+
+export async function requestJupiterSwapTx(
+  baseUrl: string,
+  quoteResponse: Record<string, unknown>,
+  userPublicKey: string
+): Promise<{ swapTransactionBase64: string }> {
+  return apiPost(baseUrl, '/api/swap/build-tx', { quoteResponse, userPublicKey });
+}
