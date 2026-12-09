@@ -47,7 +47,7 @@ PulseSeeker relies on the **CoinGecko API** (server-side only via `backend/src/c
 ---
 
 ## Installable APK, Live API & Screenshots
-- **Installable Android APK (Seeker / Android):** [Download PulseSeeker APK](https://expo.dev/artifacts/eas/WghL4zM7aQUcnaPZeLtbnMHksvMamRgHjfoXZTUCtAk.apk) *(built via Expo EAS; connects directly to the live HTTPS proxy below with zero API keys bundled inside the APK)*
+- **Installable Android APK (Seeker / Android):** [Download PulseSeeker APK](https://expo.dev/artifacts/eas/q8QYihlDaYoV5NCtxiTwRFe_4TmA7qkYzdZXKNfsR18.apk) *(built via Expo EAS; connects directly to the live HTTPS proxy below with zero API keys bundled inside the APK)*
 - **Live Backend Proxy:** [https://pulseseeker-api.vercel.app/api/health](https://pulseseeker-api.vercel.app/api/health)
 - **Demo Video (≤ 3 min):** *(Recorded on Solana Seeker — link to be added upon upload)*
 
