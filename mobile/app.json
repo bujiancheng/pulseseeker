@@ -25,6 +25,12 @@
           "color": "#14F195"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7b24d3ed-0290-4b47-a7fd-ec7549737471"
+      }
+    },
+    "owner": "bryant219"
   }
 }
