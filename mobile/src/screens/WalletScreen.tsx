@@ -12,7 +12,11 @@ import {
   View,
 } from 'react-native';
 import { fetchHealth, fetchPortfolio, requestSentinelMemoTx } from '../api';
-import { connectSeekerWallet, signAndSendSentinelTx } from '../mwa';
+import {
+  connectSeekerWallet,
+  signAndSendSentinelTx,
+  signSentinelProofMessage,
+} from '../mwa';
 import { COLORS, formatPct, formatUsd, shortenAddress } from '../theme';
 import type { PortfolioResponse, SolanaCluster } from '../types';
 
@@ -40,6 +44,8 @@ export function WalletScreen({
   const [connecting, setConnecting] = useState(false);
   const [loadingPortfolio, setLoadingPortfolio] = useState(false);
   const [portfolio, setPortfolio] = useState<PortfolioResponse | null>(null);
+  const [signingProof, setSigningProof] = useState(false);
+  const [lastProofSig, setLastProofSig] = useState<string | null>(null);
   const [signingTest, setSigningTest] = useState(false);
   const [urlDraft, setUrlDraft] = useState(apiBaseUrl);
   const [backendStatus, setBackendStatus] = useState<string | null>(null);
@@ -84,6 +90,31 @@ export function WalletScreen({
       );
     } finally {
       setConnecting(false);
+    }
+  };
+
+  const handleSignProofZeroGas = async () => {
+    if (!walletAddress) return;
+    try {
+      setSigningProof(true);
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      const msg = `PulseSeeker Sentinel Proof\nWallet: ${walletAddress}\nCluster: ${cluster}\nSGT: ${portfolio?.hasSeekerGenesisToken ? 'VERIFIED' : 'STANDARD'}\nTimestamp: ${new Date().toISOString()}`;
+      const res = await signSentinelProofMessage({
+        address: walletAddress,
+        cluster,
+        authToken,
+        message: msg,
+      });
+      setLastProofSig(res.signatureBase64);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert(
+        'Signed via Seed Vault (0 Gas)',
+        `Cryptographic proof signed with zero SOL required.\n\nSig: ${res.signatureBase64.slice(0, 28)}…`
+      );
+    } catch (err) {
+      Alert.alert('Message Signing Failed', (err as Error).message);
+    } finally {
+      setSigningProof(false);
     }
   };
 
@@ -203,6 +234,27 @@ export function WalletScreen({
           </View>
 
           <TouchableOpacity
+            style={styles.primaryBtn}
+            disabled={signingProof}
+            onPress={handleSignProofZeroGas}
+          >
+            <Text style={styles.primaryBtnText}>
+              {signingProof
+                ? 'Awaiting Seed Vault Signature…'
+                : 'Sign Sentinel Proof (0 Gas / Seed Vault)'}
+            </Text>
+          </TouchableOpacity>
+
+          {lastProofSig && (
+            <View style={styles.proofBox}>
+              <Text style={styles.proofLabel}>✓ Last 0-Gas Seed Vault Signature</Text>
+              <Text style={styles.proofSig} numberOfLines={2}>
+                {lastProofSig}
+              </Text>
+            </View>
+          )}
+
+          <TouchableOpacity
             style={styles.signBtn}
             disabled={signingTest}
             onPress={handleSignTestCheckpoint}
@@ -210,7 +262,7 @@ export function WalletScreen({
             <Text style={styles.signBtnText}>
               {signingTest
                 ? 'Awaiting Seed Vault Signature…'
-                : `Sign Sentinel Memo Tx (${cluster})`}
+                : `Sign On-Chain Memo Tx (${cluster})`}
             </Text>
           </TouchableOpacity>
 
@@ -344,6 +396,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   signBtnText: { color: COLORS.text, fontSize: 13, fontWeight: '700' },
+  proofBox: {
+    backgroundColor: 'rgba(20, 241, 149, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(20, 241, 149, 0.4)',
+    borderRadius: 10,
+    padding: 10,
+    gap: 4,
+  },
+  proofLabel: { color: COLORS.solanaGreen, fontSize: 11, fontWeight: '700' },
+  proofSig: { color: COLORS.textMuted, fontSize: 11, fontFamily: 'monospace' },
   holdingRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

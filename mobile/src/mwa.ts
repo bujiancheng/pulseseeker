@@ -74,3 +74,36 @@ export async function signAndSendSentinelTx(params: {
     explorerUrl: `https://explorer.solana.com/tx/${sig}${clusterQuery}`,
   };
 }
+
+export async function signSentinelProofMessage(params: {
+  address: string;
+  cluster: SolanaCluster;
+  authToken?: string | null;
+  message: string;
+}): Promise<{ signatureBase64: string; message: string }> {
+  const base64Address = Buffer.from(new PublicKey(params.address).toBytes()).toString('base64');
+  const payloadBytes = new Uint8Array(Buffer.from(params.message, 'utf-8'));
+
+  const signedPayloads = await transact(async (wallet: Web3MobileWallet) => {
+    const auth = await wallet.authorize({
+      chain: toChainId(params.cluster),
+      identity: APP_IDENTITY,
+      auth_token: params.authToken || undefined,
+    });
+    const activeAddr = auth.accounts[0]?.address || base64Address;
+    return wallet.signMessages({
+      addresses: [activeAddr],
+      payloads: [payloadBytes],
+    });
+  });
+
+  const signed = signedPayloads[0];
+  if (!signed) {
+    throw new Error('Wallet did not return a message signature.');
+  }
+
+  return {
+    signatureBase64: Buffer.from(signed).toString('base64'),
+    message: params.message,
+  };
+}
