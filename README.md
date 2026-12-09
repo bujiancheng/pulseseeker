@@ -9,7 +9,8 @@ PulseSeeker is a **native Android app** (Expo / React Native) purpose-built for 
 
 ## Why Mobile-First (Built for Solana Seeker)
 - **Pocket-Ready Haptic & Push Sentinel:** Instant hardware vibration pulses (`expo-haptics`) and high-priority Android notifications (`expo-notifications`) when long-tail liquidity or 1h order flow breaks out or dumps.
-- **Native Seed Vault & MWA Flow:** Connect your Seeker wallet and sign on-chain Sentinel Watch / Alert Acknowledgement Memo transactions directly inside the native Android app—no browser extension required.
+- **24h CoinGecko OHLCV Price Charts & Jupiter Instant Swap:** Tap any pool to inspect live 24-hour CoinGecko OHLCV candle charts, real-time Jupiter Swap quotes (route DEXs & price impact), and one-tap VersionedTransaction signing via Seed Vault.
+- **Native Seed Vault & MWA Flow:** Connect your Seeker wallet and sign both 0-gas cryptographic Sentinel Proofs (`signMessages`) and on-chain Memo checkpoints directly inside the native Android app—no browser extension required.
 - **Seeker Genesis Token (SGT) Bonus Tier:** Automatically verifies Token-2022 SGT ownership on-chain to unlock high-sensitivity (±5% 1h) micro-anomaly alerts.
 - **Zero Secrets in APK:** All CoinGecko API calls run through a lightweight TypeScript backend proxy; no API key is ever bundled inside the Android APK.
 
