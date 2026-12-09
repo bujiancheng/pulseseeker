@@ -46,10 +46,15 @@ PulseSeeker relies on the **CoinGecko API** (server-side only via `backend/src/c
 
 ---
 
-## Installable APK & Demo
-- **APK Download:** *(Attach GitHub Release APK built by `.github/workflows/build-apk.yml`)*
-- **Demo Video (≤ 3 min):** *(Attach YouTube / Loom / X link recorded on Solana Seeker)*
-- **Screenshots:** *(Add 2–4 screenshots from Solana Seeker under `docs/screenshots/`)*
+## Installable APK, Live API & Screenshots
+- **Installable Android APK (Seeker / Android):** [Download PulseSeeker APK](https://expo.dev/artifacts/eas/WghL4zM7aQUcnaPZeLtbnMHksvMamRgHjfoXZTUCtAk.apk) *(built via Expo EAS; connects directly to the live HTTPS proxy below with zero API keys bundled inside the APK)*
+- **Live Backend Proxy:** [https://pulseseeker-api.vercel.app/api/health](https://pulseseeker-api.vercel.app/api/health)
+- **Demo Video (≤ 3 min):** *(Recorded on Solana Seeker — link to be added upon upload)*
+
+### Real Device Screenshots (Captured on Solana Seeker)
+| Long-Tail Radar | Pool Inspector | Sentinel Push & Haptics | MWA / Seed Vault Wallet |
+| :---: | :---: | :---: | :---: |
+| ![Long-Tail Radar](docs/screenshots/01-radar.jpg) | ![Pool Inspector](docs/screenshots/02-inspector.png) | ![Sentinel Alerts & Push Notification](docs/screenshots/03-sentinel-push.jpg) | ![Wallet & MWA Connect](docs/screenshots/04-wallet-mwa.png) |
 
 ---
 
