@@ -50,7 +50,7 @@ PulseSeeker relies on the **CoinGecko API** (server-side only via `backend/src/c
 ## Installable APK, Live API & Screenshots
 - **Installable Android APK (v1.2.0, Seeker / Android):** [Download PulseSeeker-latest.apk (GitHub Release)](https://github.com/bujiancheng/pulseseeker/releases/latest/download/PulseSeeker-latest.apk) *(standalone signed APK; connects directly to the live HTTPS proxy below with zero API keys bundled inside the APK)*
 - **Live Backend Proxy:** [https://pulseseeker-api.vercel.app/api/health](https://pulseseeker-api.vercel.app/api/health)
-- **Demo Video (1m 50s, recorded on Solana Seeker):** [Watch on YouTube](https://youtube.com/shorts/EmjV6nmtUqo) *(shows CoinGecko Radar, Pool Inspector, MWA / Seed Vault 0-gas signing, and live Seeker Genesis Token Pro Sentinel unlock)*
+- **Demo Video (1m 09s narrated & captioned, recorded on Solana Seeker):** [Watch on YouTube](https://youtube.com/shorts/cwFoJbY25IY) *(shows CoinGecko Radar, 24h OHLCV charts, Jupiter live quotes, global search, MWA / Seed Vault 0-gas signing, and live Seeker Genesis Token ±5% Pro Sentinel unlock)*
 
 ### Real Device Screenshots (Captured on Solana Seeker)
 | Long-Tail Radar | Pool Inspector | Sentinel Push & Haptics | MWA / Seed Vault Wallet |
