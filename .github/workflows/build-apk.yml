@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: 'Hosted PulseSeeker Backend URL (e.g. https://pulseseeker-api.onrender.com)'
+        description: 'Hosted PulseSeeker Backend URL'
         required: false
-        default: 'http://10.0.2.2:3001'
+        default: 'https://pulseseeker-api.vercel.app'
 
 jobs:
   backend-test:
