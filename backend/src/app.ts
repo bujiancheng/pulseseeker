@@ -5,6 +5,7 @@ import {
   getSolanaPoolOhlcv,
   getSolanaRadarPools,
   getSolanaTokenDetail,
+  searchSolanaPools,
 } from './coingecko.js';
 import { buildJupiterSwapTx, getJupiterQuote } from './jupiter.js';
 import { extractAnomalies } from './scoring.js';
@@ -59,6 +60,29 @@ export function createApp() {
     } catch (err) {
       res.status(502).json({
         error: 'Failed to fetch Solana radar pools from CoinGecko API',
+        detail: (err as Error).message,
+      });
+    }
+  });
+
+  app.get('/api/radar/search', async (req, res) => {
+    try {
+      const q = String(req.query.q || '').trim();
+      if (!q || q.length < 2) {
+        res.status(400).json({ error: 'Query parameter q (min 2 chars) is required' });
+        return;
+      }
+      const pools = await searchSolanaPools(q);
+      res.json({
+        query: q,
+        count: pools.length,
+        pools,
+        attribution: 'Powered by CoinGecko API',
+        fetchedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: 'Failed to search Solana pools via CoinGecko API',
         detail: (err as Error).message,
       });
     }

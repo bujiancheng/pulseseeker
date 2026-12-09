@@ -10,6 +10,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -19,6 +20,7 @@ import {
   fetchRadarPools,
   requestJupiterSwapTx,
   requestSentinelMemoTx,
+  searchRadarPools,
 } from '../api';
 import { type OhlcvPoint, SparklineChart } from '../components/SparklineChart';
 import { signAndSendSentinelTx, signAndSendVersionedSwapTx } from '../mwa';
@@ -33,7 +35,7 @@ interface Props {
   onRequestConnect: () => void;
 }
 
-type FilterTab = 'all' | PoolCategory | 'low_risk';
+type FilterTab = 'all' | PoolCategory | 'low_risk' | 'watched';
 
 export function RadarScreen({
   apiBaseUrl,
@@ -43,6 +45,8 @@ export function RadarScreen({
   onRequestConnect,
 }: Props) {
   const [filter, setFilter] = useState<FilterTab>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [watchedAddresses, setWatchedAddresses] = useState<string[]>([]);
   const [pools, setPools] = useState<RadarPool[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -70,14 +74,22 @@ export function RadarScreen({
         if (isRefresh) setRefreshing(true);
         else setLoading(true);
         setError(null);
-        const apiCat: PoolCategory | 'all' =
-          filter === 'trending' || filter === 'new' ? filter : 'all';
-        const res = await fetchRadarPools(apiBaseUrl, apiCat);
-        const list =
-          filter === 'low_risk'
-            ? res.pools.filter((p) => p.riskLevel === 'LOW')
-            : res.pools;
-        setPools(list);
+        const q = searchQuery.trim();
+        if (q.length >= 2) {
+          const res = await searchRadarPools(apiBaseUrl, q);
+          setPools(res.pools);
+        } else {
+          const apiCat: PoolCategory | 'all' =
+            filter === 'trending' || filter === 'new' ? filter : 'all';
+          const res = await fetchRadarPools(apiBaseUrl, apiCat);
+          let list = res.pools;
+          if (filter === 'low_risk') {
+            list = list.filter((p) => p.riskLevel === 'LOW');
+          } else if (filter === 'watched') {
+            list = list.filter((p) => watchedAddresses.includes(p.poolAddress));
+          }
+          setPools(list);
+        }
       } catch (err) {
         setError((err as Error).message);
       } finally {
@@ -85,8 +97,15 @@ export function RadarScreen({
         setRefreshing(false);
       }
     },
-    [apiBaseUrl, filter]
+    [apiBaseUrl, filter, searchQuery, watchedAddresses]
   );
+
+  const toggleWatch = (poolAddr: string) => {
+    Haptics.selectionAsync();
+    setWatchedAddresses((prev) =>
+      prev.includes(poolAddr) ? prev.filter((a) => a !== poolAddr) : [...prev, poolAddr]
+    );
+  };
 
   useEffect(() => {
     loadPools(false);
@@ -293,13 +312,38 @@ export function RadarScreen({
 
   return (
     <View style={styles.container}>
+      <View style={styles.searchBarRow}>
+        <TextInput
+          style={styles.searchInput}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          onSubmitEditing={() => loadPools(false)}
+          placeholder="Search any Solana token (e.g. JUP, BONK, WIF)…"
+          placeholderTextColor={COLORS.textMuted}
+          returnKeyType="search"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity
+            style={styles.clearBtn}
+            onPress={() => {
+              setSearchQuery('');
+            }}
+          >
+            <Text style={styles.clearBtnText}>✕</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
       <View style={styles.filterRow}>
         {(
           [
-            ['all', 'All Pools'],
+            ['all', 'All'],
             ['trending', 'Trending'],
-            ['new', 'New Pools'],
+            ['new', 'New'],
             ['low_risk', 'Low Risk'],
+            ['watched', `★ (${watchedAddresses.length})`],
           ] as Array<[FilterTab, string]>
         ).map(([key, label]) => (
           <TouchableOpacity
@@ -361,12 +405,20 @@ export function RadarScreen({
           {selected && (
             <View style={styles.modalCard}>
               <View style={styles.modalHeader}>
-                <View>
+                <View style={{ flex: 1 }}>
                   <Text style={styles.modalTitle}>{selected.name}</Text>
                   <Text style={styles.muted}>
                     DEX: {selected.dex} • Pool {shortenAddress(selected.poolAddress, 6)}
                   </Text>
                 </View>
+                <TouchableOpacity
+                  style={styles.starBtn}
+                  onPress={() => toggleWatch(selected.poolAddress)}
+                >
+                  <Text style={styles.starBtnText}>
+                    {watchedAddresses.includes(selected.poolAddress) ? '★ Watched' : '☆ Watch'}
+                  </Text>
+                </TouchableOpacity>
                 <TouchableOpacity onPress={() => setSelected(null)}>
                   <Text style={styles.closeText}>✕</Text>
                 </TouchableOpacity>
@@ -515,6 +567,35 @@ export function RadarScreen({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
+  searchBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 14,
+    marginTop: 10,
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 12,
+  },
+  searchInput: {
+    flex: 1,
+    color: COLORS.text,
+    fontSize: 13,
+    paddingVertical: 10,
+  },
+  clearBtn: { padding: 6 },
+  clearBtnText: { color: COLORS.textMuted, fontSize: 14, fontWeight: '700' },
+  starBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: COLORS.surfaceAlt,
+    borderWidth: 1,
+    borderColor: COLORS.warning,
+    marginRight: 8,
+  },
+  starBtnText: { color: COLORS.warning, fontSize: 11, fontWeight: '700' },
   filterRow: {
     flexDirection: 'row',
     gap: 8,

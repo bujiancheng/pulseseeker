@@ -52,6 +52,13 @@ export async function fetchRadarPools(
   return apiGet(baseUrl, `/api/radar/pools?category=${encodeURIComponent(category)}`);
 }
 
+export async function searchRadarPools(
+  baseUrl: string,
+  query: string
+): Promise<{ pools: RadarPool[]; attribution: string; fetchedAt: string }> {
+  return apiGet(baseUrl, `/api/radar/search?q=${encodeURIComponent(query)}`);
+}
+
 export async function fetchAnomalies(
   baseUrl: string,
   minLiquidityUsd: number,

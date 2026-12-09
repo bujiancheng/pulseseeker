@@ -1,4 +1,4 @@
-name: Build PulseSeeker Android APK & Test Backend
+name: Build & Release PulseSeeker Android APK
 
 on:
   push:
@@ -9,6 +9,9 @@ on:
         description: 'Hosted PulseSeeker Backend URL'
         required: false
         default: 'https://pulseseeker-api.vercel.app'
+
+permissions:
+  contents: write
 
 jobs:
   backend-test:
@@ -49,17 +52,30 @@ jobs:
       - run: npm run typecheck
       - name: Prebuild native Android project
         env:
-          EXPO_PUBLIC_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.EXPO_PUBLIC_API_BASE_URL || 'http://10.0.2.2:3001' }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.EXPO_PUBLIC_API_BASE_URL || 'https://pulseseeker-api.vercel.app' }}
         run: npx expo prebuild --platform android --non-interactive
       - name: Build standalone Release APK
         env:
-          EXPO_PUBLIC_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.EXPO_PUBLIC_API_BASE_URL || 'http://10.0.2.2:3001' }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.EXPO_PUBLIC_API_BASE_URL || 'https://pulseseeker-api.vercel.app' }}
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../../PulseSeeker-latest.apk
       - name: Upload PulseSeeker APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: pulseseeker-android-apk
-          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          path: PulseSeeker-latest.apk
+      - name: Publish Public GitHub Release APK (Direct Download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.2.0
+          name: PulseSeeker v1.2.0 (Solana Seeker APK)
+          body: |
+            Standalone native Android APK for **Solana Seeker** (`com.pulseseeker.app`).
+            - CoinGecko Analyst API 24h OHLCV charts + live token search + Watchlist
+            - Jupiter instant swap quotes & MWA VersionedTransaction signing
+            - Seeker Genesis Token (SGT) auto-verification & 0-gas Seed Vault signing
+          files: PulseSeeker-latest.apk
+          make_latest: true

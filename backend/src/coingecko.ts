@@ -258,3 +258,18 @@ export async function getSolanaPoolOhlcv(
   writeCache(cacheKey, candles, 60_000);
   return candles;
 }
+
+export async function searchSolanaPools(query: string): Promise<RadarPool[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const cacheKey = `search:${q.toLowerCase()}`;
+  const cached = readCache<RadarPool[]>(cacheKey);
+  if (cached) return cached;
+
+  const res = await fetchOnchainEndpoint<{ data?: RawGeckoPool[] }>(
+    `/search/pools?query=${encodeURIComponent(q)}&network=solana&page=1`
+  );
+  const pools = (res.data || []).slice(0, 15).map((p) => scorePool(p, 'trending'));
+  writeCache(cacheKey, pools, 45_000);
+  return pools;
+}
